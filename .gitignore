@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environments
+venv/
+.env
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# API keys (never commit)
+*config*api_key*
+*.env
+
+# Experiment outputs
+*.pkl
+experiment_results*.json
+results_*.json
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Figures (generated, not source)
+figures/*.png
+!assets/*.png
+!assets/*.jpeg

@@ -1,0 +1,130 @@
+[
+  {
+    "task_id": "synth_001",
+    "task_type": "object_manipulation",
+    "environment": "kitchen",
+    "difficulty": "easy",
+    "instruction": "把桌上的红色杯子拿到水槽边，放在水槽左侧的沥水架上",
+    "initial_state": "你在厨房中央。面前是一张木质餐桌(位置0.5, 0.0, 0.9)，桌上有：红色陶瓷杯(位置0.55, 0.0, 0.92)、蓝色盘子(位置0.4, 0.0, 0.92)、银色叉子(位置0.6, 0.0, 0.92)。右侧1.5米处是不锈钢水槽(位置2.0, 0.0, 0.9)，水槽左侧有一个黑色金属沥水架(位置1.7, 0.0, 1.0)。你的机械臂末端执行器当前在(0.3, 0.3, 1.0)，空闲状态。",
+    "subgoals": [
+      "移动到桌子附近，识别红色杯子",
+      "抓取红色杯子的把手",
+      "将杯子移动到水槽区域",
+      "将杯子放置到沥水架上"
+    ],
+    "steps": [
+      {"step": 1, "observation": "你距离桌子还有0.3米。可以看到桌上的红色杯子在你前方偏右的位置。周围没有障碍物。", "expected_action": "move_to(table)", "expected_state_change": "接近桌子"},
+      {"step": 2, "observation": "你现在在桌子边。红色杯子在你右前方0.2米处，杯身光滑，有一个弧形把手朝向右侧。蓝色盘子在杯子左侧0.15米。", "expected_action": "move_arm_to(red_cup_handle)", "expected_state_change": "手臂靠近杯子把手"},
+      {"step": 3, "observation": "机械臂末端执行器距离杯子把手0.05米。把手的朝向适合从右侧抓取。手指已预张开。", "expected_action": "grasp(red_cup, handle)", "expected_state_change": "抓住杯子"},
+      {"step": 4, "observation": "已成功抓取红色杯子。杯子现在随手臂移动。水槽在你右侧约1.2米处。路径上无障碍物。", "expected_action": "move_to(sink_area)", "expected_state_change": "杯子移动到水槽区"},
+      {"step": 5, "observation": "你已到达水槽区域。水槽在你正前方0.3米处。沥水架在水槽左侧0.2米，上面目前是空的，有一个平面可以放置杯子。", "expected_action": "move_to(drain_rack)", "expected_state_change": "杯子移到沥水架上方"},
+      {"step": 6, "observation": "杯子位于沥水架正上方0.1米处。沥水架表面平坦稳固，适合放置。杯子底部朝向沥水架。", "expected_action": "release(red_cup)", "expected_state_change": "杯子放置在沥水架上"},
+      {"step": 7, "observation": "杯子已稳定放置在沥水架上。任务完成。", "expected_action": "move_arm_to(rest)", "expected_state_change": "手臂回到休息位置"}
+    ],
+    "requires_memory": false,
+    "distractors": []
+  },
+  {
+    "task_id": "synth_002",
+    "task_type": "navigation_search",
+    "environment": "office",
+    "difficulty": "medium",
+    "instruction": "找到办公室里的黑色公文包，它在某个抽屉里，把它拿到门口的衣帽架旁边",
+    "initial_state": "你在一间中型办公室(6m×5m)的中央。面前有三张办公桌排成一排。左侧靠墙是一个文件柜(4层抽屉)。右侧靠窗有一排书架。门在你的正后方(南侧)3米处，门旁有一个木质衣帽架。你需要搜索并找到黑色公文包。",
+    "subgoals": [
+      "搜索办公室找到黑色公文包的位置",
+      "打开包含公文包的抽屉",
+      "取出公文包",
+      "将公文包拿到衣帽架旁",
+      "将公文包挂在衣帽架上或放在旁边"
+    ],
+    "steps": [
+      {"step": 1, "observation": "你在办公室中央。面前有三张办公桌。左侧墙上是一个灰色金属文件柜，有4个抽屉，标签分别为A-D。右侧是书架。背后3米是门口和衣帽架。", "expected_action": "search_file_cabinet()", "expected_state_change": "开始搜索文件柜"},
+      {"step": 2, "observation": "你走到文件柜前。抽屉A(最上层): 只有文具。抽屉B: 空的。抽屉C: 看到黑色物体的一角。抽屉D: 文件夹。", "expected_action": "open_drawer(C)", "expected_state_change": "打开抽屉C"},
+      {"step": 3, "observation": "打开抽屉C，确认里面是一个黑色皮革公文包，有金属扣和提手。公文包尺寸约40cm×30cm。抽屉完全拉开，公文包可取出。", "expected_action": "grasp(briefcase, handle)", "expected_state_change": "抓住公文包"},
+      {"step": 4, "observation": "成功取出黑色公文包。公文包有一定重量(约3kg)。现在需要把它拿到门口的衣帽架旁。衣帽架在你身后约5米处。", "expected_action": "move_to(coat_rack)", "expected_state_change": "移动到衣帽架"},
+      {"step": 5, "observation": "到达衣帽架旁。衣帽架高1.8米，有4个挂钩(当前2个空闲)。旁边地面上有一块空地。你可以选择挂在挂钩上或放在地上。", "expected_action": "hang_or_place(briefcase, coat_rack)", "expected_state_change": "放置公文包"}
+    ],
+    "requires_memory": true,
+    "distractors": ["办公桌上有很多文件和杂物", "书架上有彩色文件夹可能被误认为公文包"]
+  },
+  {
+    "task_id": "synth_003",
+    "task_type": "multi_step_assembly",
+    "environment": "workshop",
+    "difficulty": "hard",
+    "instruction": "组装工作台上的零件：将底座A固定到平台，插入轴B到底座，套上齿轮C到轴上，最后拧上螺母D固定",
+    "initial_state": "你在车间工作台前。工作台(1.2m×0.8m)上从左到右摆放着：金属底座A(有4个螺丝孔)、钢轴B(长15cm)、黄铜齿轮C(中心孔径10mm)、六角螺母D。工作台右侧有电动螺丝刀。平台上已有预钻的安装孔。",
+    "subgoals": [
+      "将底座A放置到平台的安装孔位置",
+      "用螺丝固定底座A",
+      "将轴B插入底座A的中心孔",
+      "将齿轮C套到轴B上",
+      "拧上螺母D固定齿轮"
+    ],
+    "steps": [
+      {"step": 1, "observation": "工作台上零件散放。底座A在左侧，重约2kg。平台安装孔在台面中央，4个孔间距与底座孔一致。", "expected_action": "move(base_A, to_platform_holes)", "expected_state_change": "底座移到安装位置"},
+      {"step": 2, "observation": "底座A已对准平台安装孔，4个孔完全对齐。电动螺丝刀在右侧0.4米处。需要4颗螺丝（在底座旁的零件盒中）。", "expected_action": "pick_and_insert_screws(4)", "expected_state_change": "插入4颗螺丝"},
+      {"step": 3, "observation": "4颗螺丝已插入但未拧紧。底座仍可轻微移动。电动螺丝刀在可及范围内。", "expected_action": "use_screwdriver(tighten, all_screws)", "expected_state_change": "拧紧所有螺丝"},
+      {"step": 4, "observation": "底座A已牢固固定。轴B在底座左侧0.2米处。底座中央有一个垂直孔，与轴B直径匹配。", "expected_action": "insert(shaft_B, into_base_A_hole)", "expected_state_change": "轴插入底座"},
+      {"step": 5, "observation": "轴B已竖直插入底座。轴顶端露出约12cm。齿轮C在左侧0.15米处，中心孔对准轴顶端。", "expected_action": "slide(gear_C, onto_shaft_B)", "expected_state_change": "齿轮套到轴上"},
+      {"step": 6, "observation": "齿轮C已套在轴上，可自由旋转。轴顶端螺纹露出约1cm。螺母D在左侧。需要将螺母拧到轴顶端的螺纹上。", "expected_action": "thread_and_tighten(nut_D, onto_shaft_B)", "expected_state_change": "螺母拧紧固定"},
+      {"step": 7, "observation": "螺母D已拧紧。齿轮C被固定在轴上，无松动。组装完成。底座牢固，轴竖直，齿轮平稳旋转，螺母紧固。", "expected_action": "verify_and_cleanup()", "expected_state_change": "检查并整理"}
+    ],
+    "requires_memory": true,
+    "distractors": ["工作台上有其他不相关的零件(垫圈、螺栓)", "旁边有其他正在运行的机器产生噪音"]
+  },
+  {
+    "task_id": "synth_004",
+    "task_type": "container_operation",
+    "environment": "kitchen",
+    "difficulty": "medium",
+    "instruction": "打开冰箱，拿出牛奶盒，把牛奶倒入桌上的玻璃杯中（倒到2/3满），然后把牛奶放回冰箱，关上冰箱门",
+    "initial_state": "你在厨房。右侧1米处是双门冰箱(不锈钢，高1.8m)。面前0.5米是餐桌，桌上有透明玻璃杯(空，容量300ml)。你的机械臂处于空闲状态。",
+    "subgoals": [
+      "打开冰箱门",
+      "找到并取出牛奶盒",
+      "将牛奶倒入玻璃杯至2/3满",
+      "将牛奶放回冰箱",
+      "关闭冰箱门"
+    ],
+    "steps": [
+      {"step": 1, "observation": "冰箱在你右侧1米处。冰箱门把手在你肩部高度，容易抓取。需要先开门。", "expected_action": "open(refrigerator_door)", "expected_state_change": "冰箱门打开"},
+      {"step": 2, "observation": "冰箱门已打开。冷藏室照明灯亮起。第二层隔板上有一个1L装牛奶纸盒(白色，带蓝色字样)，位置在隔板前部，容易拿取。旁边还有酸奶和鸡蛋。", "expected_action": "grasp(milk_carton)", "expected_state_change": "取出牛奶盒"},
+      {"step": 3, "observation": "牛奶盒已取出，重约1kg。冰箱门仍然开着。玻璃杯在桌上0.5米处。需要将牛奶倒入杯中。", "expected_action": "move_to(glass)", "expected_state_change": "移动到杯子上方"},
+      {"step": 4, "observation": "牛奶盒位于玻璃杯正上方0.1米。杯子空，容量300ml。需要倾斜牛奶盒倒出约200ml(2/3杯)。保持稳定避免溢出。", "expected_action": "pour(milk, into_glass, amount_200ml)", "expected_state_change": "倒牛奶入杯"},
+      {"step": 5, "observation": "玻璃杯中约有200ml牛奶(2/3满)，无溢出。牛奶盒中剩余约800ml。现在需要把牛奶放回冰箱。冰箱门一直开着。", "expected_action": "return_to(refrigerator)", "expected_state_change": "回到冰箱"},
+      {"step": 6, "observation": "回到冰箱前。牛奶盒需要放回第二层隔板的原位置（现在仍空着）。", "expected_action": "place(milk_carton, shelf_2)", "expected_state_change": "牛奶放回冰箱"},
+      {"step": 7, "observation": "牛奶盒已放回冰箱第二层。现在需要关冰箱门。门把手在可及范围内。", "expected_action": "close(refrigerator_door)", "expected_state_change": "冰箱门关闭"}
+    ],
+    "requires_memory": true,
+    "distractors": ["冰箱内有多种其他物品(酸奶、鸡蛋、蔬菜)", "桌上的其他餐具"]
+  },
+  {
+    "task_id": "synth_005",
+    "task_type": "tool_use",
+    "environment": "workshop",
+    "difficulty": "hard",
+    "instruction": "用电钻在木板标记处钻一个直径6mm的孔，然后用螺丝刀将挂钩拧入孔中",
+    "initial_state": "你在车间工作台前。工作台上固定着一块松木板(30cm×20cm×2cm)，木板中央有一个十字标记(钻孔位置)。工作台右侧工具架上：无线充电电钻(配6mm钻头)、十字螺丝刀、挂钩(螺纹端直径6mm)。左侧有安全眼镜。",
+    "subgoals": [
+      "戴上安全眼镜",
+      "拿起电钻",
+      "对准标记钻孔",
+      "放下电钻",
+      "拿起挂钩和螺丝刀",
+      "将挂钩拧入孔中"
+    ],
+    "steps": [
+      {"step": 1, "observation": "面前工作台上木板已固定。标记在木板中央，是一个清晰的十字线。安全眼镜在左侧0.3米处。先确保安全。", "expected_action": "wear(safety_glasses)", "expected_state_change": "戴上安全眼镜"},
+      {"step": 2, "observation": "安全眼镜已戴好。工具架在右侧0.4米。电钻已充电，已安装6mm钻头。电钻重约1.5kg。", "expected_action": "grasp(drill)", "expected_state_change": "拿起电钻"},
+      {"step": 3, "observation": "电钻已握在手中。木板标记在正前方0.2米。钻头对准标记，钻头垂直于木板表面。", "expected_action": "drill_at(mark, depth_20mm)", "expected_state_change": "钻孔完成"},
+      {"step": 4, "observation": "已钻出一个直径6mm、深约20mm的孔。孔壁光滑，位置准确，与标记完全重合。电钻可以放下了。", "expected_action": "release(drill)", "expected_state_change": "放下电钻"},
+      {"step": 5, "observation": "电钻已放回工具架。挂钩在工具架上，螺纹端直径6mm与孔匹配。螺丝刀在旁边。需要先拿挂钩再拿螺丝刀。", "expected_action": "grasp(hook) and grasp(screwdriver)", "expected_state_change": "拿起挂钩和螺丝刀"},
+      {"step": 6, "observation": "左手拿挂钩(尖端对准孔)，右手拿螺丝刀。挂钩尖端已插入孔口，需要旋转拧入。", "expected_action": "insert_and_turn(hook, into_hole, with_screwdriver)", "expected_state_change": "挂钩拧入孔中"},
+      {"step": 7, "observation": "挂钩已拧入孔中，螺纹完全没入木板，挂钩牢固不松动。可承重。任务完成。", "expected_action": "verify_and_cleanup()", "expected_state_change": "检查并整理"}
+    ],
+    "requires_memory": false,
+    "distractors": ["工具架上有多个不同尺寸的钻头和螺丝刀"]
+  }
+]

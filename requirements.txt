@@ -1,0 +1,15 @@
+# StreamMind Dependencies
+# Pure-API embodied agent framework
+
+# Core
+aiohttp>=3.9.0
+numpy>=1.24.0
+
+# LeRobot (for real robot control, optional)
+lerobot>=0.3.0
+
+# Utilities
+python-dotenv>=1.0.0
+
+# Note: No GPU required — pure API mode
+# Uses SiliconFlow API for all LLM/VLM/Embedding inference
