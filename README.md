@@ -1,4 +1,4 @@
-# SWAN: Streaming World-Agent Nexus
+# SWAN: A Streaming World-Agent Nexus for API-Driven Embodied Manipulation
 
 <div align="center">
 
