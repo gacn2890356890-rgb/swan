@@ -1,0 +1,241 @@
+% ===========================================================================
+% SWAN 2.0 — Supplementary Materials
+% ICRA 2027 Submission
+% ===========================================================================
+
+\documentclass[letterpaper]{article}
+\usepackage[final]{IEEEtran}
+\usepackage{graphicx,amsmath,amssymb,booktabs,hyperref,xcolor}
+
+\begin{document}
+
+\title{SWAN 2.0: Supplementary Materials}
+\maketitle
+
+\section{Full Skill Ecology Definition}
+
+\subsection{Primitive Skills (Initial Population)}
+
+The skill ecology is seeded with 10 primitive skills. Each has a formal specification:
+
+\begin{table}[h]
+\centering
+\caption{Primitive Skill Specifications}
+\begin{tabular}{l l l l}
+\toprule
+\textbf{Skill} & \textbf{Category} & \textbf{Preconditions} & \textbf{Postconditions} \\
+\midrule
+\texttt{move\_to} & Motion & target in workspace & at target $\pm$2mm \\
+\texttt{grasp} & Gripper & object reachable, gripper open & object held \\
+\texttt{release} & Gripper & (optional) holding object & gripper open \\
+\texttt{push} & Object & object on surface & object displaced \\
+\texttt{pull} & Object & object reachable & object closer \\
+\texttt{rotate} & Object & object grasped & orientation changed \\
+\texttt{press} & Contact & object below EE & force applied \\
+\texttt{sweep} & Area & path clear & area cleared \\
+\texttt{tap} & Contact & object in reach & brief contact made \\
+\texttt{pick\_place} & Composite & start \& goal in workspace & object at goal \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Evolution Operators (Formal)}
+
+\textbf{Split Operator}. Given skill $s$ with conditional success rate $\text{SR}(s \mid c)$ for context features $c \in \mathcal{C}$, compute the variance:
+
+\begin{equation}
+\text{Var}_{\text{SR}} = \mathbb{E}_{c \sim P(c|s)}[(\text{SR}(s \mid c) - \overline{\text{SR}}(s))^2]
+\end{equation}
+
+If $\text{Var}_{\text{SR}} > \tau_{\text{split}}$, cluster execution contexts by success rate and create specialized skills $\{s_{c_1}, s_{c_2}, \ldots\}$ for each cluster.
+
+\textbf{Merge Operator}. For skills $s_1, s_2$, compute:
+
+\begin{align}
+\text{IoU}_{\text{effect}}(s_1, s_2) &= \frac{|\mathcal{E}(s_1) \cap \mathcal{E}(s_2)|}{|\mathcal{E}(s_1) \cup \mathcal{E}(s_2)|} \\
+\text{sim}_{\text{pre}}(s_1, s_2) &= \cos(\text{embed}(\text{pre}(s_1)), \text{embed}(\text{pre}(s_2)))
+\end{align}
+
+If both exceed their thresholds, create $s_{\text{merged}}$ with $\text{pre} = \text{pre}(s_1) \cup \text{pre}(s_2)$ and $\mathcal{E} = \mathcal{E}(s_1) \cup \mathcal{E}(s_2)$.
+
+\textbf{Retire Operator}. For skill $s$, maintain EWMA success rate:
+
+\begin{equation}
+\widehat{\text{SR}}_t(s) = (1 - \alpha)\widehat{\text{SR}}_{t-1}(s) + \alpha \cdot \mathbb{1}[\text{success}_t]
+\end{equation}
+
+If $\widehat{\text{SR}}(s) < \tau_{\text{retire}}$ and $\text{age}(s) > T_{\text{min}}$, archive $s$ and remove from active pool.
+
+\section{Executable World Model Details}
+
+\subsection{Prediction Schema (Full)}
+
+\begin{verbatim}
+Predict(skill, context) → {
+  "preconditions_met": bool,
+  "predicted_effects": {
+    "affordances": {
+      "<object_id>": {
+        "reachable": bool,
+        "graspable": bool,
+        "movable": bool,
+        "visible": bool
+      }
+    },
+    "relations": [
+      {
+        "type": "on_top_of|inside|next_to|behind|in_front_of",
+        "subject": "<object_id>",
+        "object": "<object_id>"
+      }
+    ],
+    "properties": {
+      "<object_id>": {
+        "state": "open|closed|wet|dry|tilted|upright",
+        "temperature": "hot|cold|room",
+        "mass_estimate": float
+      }
+    },
+    "risks": {
+      "collision": "none|low|medium|high",
+      "instability": "none|low|medium|high",
+      "object_damage": "none|low|medium|high"
+    }
+  },
+  "confidence": float,
+  "expected_duration_ms": int,
+  "critical_failure_modes": ["<description>"]
+}
+\end{verbatim}
+
+\subsection{EWM Training}
+
+The EWM is updated online from execution traces. Each execution produces a training example:
+
+\begin{equation}
+\mathcal{D} = \{(s_{\text{before}}, \text{skill}, s_{\text{after}})_i\}_{i=1}^{N}
+\end{equation}
+
+From each pair, we extract the delta in affordances, relations, and properties. The EWM is a fine-tuned LLM with few-shot examples drawn from the most recent $K=50$ successful executions of each skill.
+
+\section{Harness Runtime Pseudocode}
+
+\begin{verbatim}
+class HarnessRuntime:
+    def run_task(self, task, world_state):
+        plan = []
+        current_state = world_state
+
+        while not task.is_complete(current_state):
+            # 1. Retrieve candidate skills
+            candidates = self.ecology.retrieve(
+                task, current_state,
+                D_max=3, B_max=5, theta=0.3
+            )
+
+            # 2. Score with EWM
+            scored = [(s, self.ewm.predict(s, current_state))
+                      for s in candidates]
+
+            # 3. Select best
+            best_skill, prediction = max(
+                scored, key=lambda x: x[1].confidence
+            )
+
+            # 4. Verify preconditions
+            if not self.verify_pre(best_skill, current_state):
+                plan.append(self.recovery_plan(best_skill, current_state))
+                continue
+
+            # 5. Execute
+            result = self.execute(best_skill)
+
+            # 6. Verify postconditions
+            predicted_effects = prediction.predicted_effects
+            actual_effects = self.extract_effects(
+                current_state, result.new_state
+            )
+            effect_error = self.compare_effects(
+                predicted_effects, actual_effects
+            )
+
+            # 7. Update EWM
+            self.ewm.update(best_skill, current_state,
+                           result.new_state, effect_error)
+
+            # 8. Update skill stats
+            best_skill.update_stats(
+                context=current_state.features,
+                success=result.success
+            )
+
+            # 9. Check evolution triggers
+            self.ecology.check_evolution(best_skill)
+
+            # 10. Advance
+            plan.append(best_skill)
+            current_state = result.new_state
+
+        return plan
+\end{verbatim}
+
+\section{Experimental Details (Coming Soon)}
+
+\subsection{Simulation Environment}
+
+Experiments will be conducted in MuJoCo with the LeRobot SO-ARM101 model. The simulation includes:
+\begin{itemize}
+\item 6-DoF arm with parallel-jaw gripper
+\item Tabletop workspace (60cm × 40cm)
+\item 20+ YCB objects for manipulation
+\item Domain randomization: lighting (3 levels), camera position (5 positions), object pose (10 variations each)
+\end{itemize}
+
+\subsection{Evaluation Metrics}
+
+\begin{itemize}
+\item \textbf{Task Success Rate}: Fraction of tasks completed within $2\times$ the optimal step count.
+\item \textbf{Skill Retrieval Precision}: P@5 and MRR for skill selection given task description.
+\item \textbf{Planning Efficiency}: Wall-clock time from task specification to first action.
+\item \textbf{Evolution Quality}: Average task success rate before vs. after each evolution cycle.
+\item \textbf{Skill Reuse Ratio}: Fraction of plan steps that use evolved (non-primitive) skills.
+\end{itemize}
+
+\subsection{Hyperparameter Sensitivity}
+
+A grid search over key hyperparameters will be performed on the validation set:
+
+\begin{itemize}
+\item $D_{\text{max}} \in \{1, 2, 3, 5, \infty\}$
+\item $B_{\text{max}} \in \{2, 3, 5, 10, \infty\}$
+\item $\theta_{\text{score}} \in \{0.1, 0.2, 0.3, 0.5, 0.7\}$
+\item $\tau_{\text{split}} \in \{0.1, 0.2, 0.3, 0.5\}$
+\item $\tau_{\text{merge}} \in \{0.5, 0.6, 0.7, 0.8, 0.9\}$
+\item $\tau_{\text{retire}} \in \{0.1, 0.15, 0.2, 0.3\}$
+\end{itemize}
+
+\section{Comparison with Prior Work (Detailed)}
+
+\begin{table}[h]
+\centering
+\caption{Comprehensive Feature Comparison}
+\begin{tabular}{l c c c c c c}
+\toprule
+\textbf{Feature} & \textbf{SWAN 2.0} & \textbf{Voyager} & \textbf{CoP} & \textbf{E-RAG} & \textbf{SEEA-R1} & \textbf{RT-2} \\
+\midrule
+Skill evolution & \checkmark & -- & -- & -- & -- & -- \\
+Split/Merge/Retire & \checkmark & -- & -- & -- & -- & -- \\
+Bounded retrieval & \checkmark & -- & -- & -- & \checkmark & -- \\
+Triple-graph & \checkmark & -- & -- & -- & -- & -- \\
+Skill-effect prediction & \checkmark & -- & -- & -- & -- & -- \\
+Lifecycle management & \checkmark & -- & -- & -- & -- & -- \\
+Pre/post verification & \checkmark & \checkmark & \checkmark & -- & -- & -- \\
+API-only inference & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & -- \\
+Real robot validation & $\sim$ & -- & \checkmark & -- & -- & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{CoP = Code-as-Policies, E-RAG = Embodied-RAG.}
+
+\end{document}

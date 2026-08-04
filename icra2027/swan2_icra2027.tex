@@ -1,0 +1,766 @@
+% ===========================================================================
+% SWAN 2.0 — Skill World Agent Network
+% Target: ICRA 2027 (IEEE International Conference on Robotics and Automation)
+% ===========================================================================
+
+\documentclass[letterpaper]{article}
+\usepackage[final]{IEEEtran}
+
+% === Packages ===
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{cite}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{colortbl}
+\usepackage{bbm}
+\usepackage{subcaption}
+\usepackage{float}
+
+\definecolor{swanblue}{RGB}{41, 128, 185}
+\definecolor{swangreen}{RGB}{39, 174, 96}
+\definecolor{swanorange}{RGB}{230, 126, 34}
+\definecolor{swanred}{RGB}{231, 76, 60}
+\definecolor{swanpurple}{RGB}{142, 68, 173}
+
+% === Metadata ===
+\hypersetup{
+  colorlinks=true,
+  linkcolor=swanblue,
+  citecolor=swangreen,
+  urlcolor=swanblue,
+}
+
+\begin{document}
+
+\title{SWAN 2.0: Skill World Agent Network — A Skill-Centric\\ Executable World Model for Evolving Long-Horizon Embodied Intelligence}
+
+\author{
+\IEEEauthorblockN{Anonymous Authors}
+\IEEEauthorblockA{
+\textit{Submitted to ICRA 2027}\\
+Anonymous Institution\\
+\{anon\}@anonymous.edu
+}
+}
+
+\maketitle
+
+\begin{abstract}
+We present SWAN~2.0 (Skill World Agent Network), a unified framework that reformulates robot manipulation as \textbf{skill-centric world dynamics} rather than action-level policy learning.
+SWAN~2.0 introduces three interconnected innovations: (1)~\textbf{Skill Ecology} — a self-evolving skill graph where skills split, merge, generalize, and retire based on execution experience, forming an ecosystem rather than a static library; (2)~\textbf{Executable World Model} — a learned model that predicts \textit{skill effects} (preconditions, state transitions, affordance changes) instead of raw pixels or action sequences; and (3)~\textbf{Harness Runtime} — a skill lifecycle manager that orchestrates skill selection, execution, verification, memory storage, and evolution within a unified triple-graph architecture (Skill Graph, Dependency Graph, Evolution Graph).
+Unlike prior work that treats skills as a flat library or API endpoints, SWAN~2.0 treats skills as the \textit{fundamental semantic unit of world dynamics} — growing, adapting, and specializing through interaction.
+We instantiate SWAN~2.0 on the LeRobot SO-ARM101 platform with a pure-API reasoning backend (SiliconFlow DeepSeek-V3.2), achieving skill retrieval complexity $O(B_{\text{max}}^{D_{\text{max}}})$ decoupled from total skill count $N$.
+Experimental design is presented for long-horizon manipulation benchmarks; full empirical validation is in progress and will be reported in the final version.
+\end{abstract}
+
+% ===========================================================================
+\section{Introduction}
+% ===========================================================================
+
+The dominant paradigm in robot learning treats manipulation as a mapping from sensory observations to low-level actions — train a policy, deploy it, and hope it generalizes. This action-centric view has yielded impressive results in narrow domains \cite{brohan2023rt2, team2025octo}, but it fundamentally limits three capabilities essential for long-horizon embodied intelligence:
+
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{Compositional reuse}: When a robot learns to ``open a drawer'', that knowledge should transfer to ``open a cabinet'', ``open a fridge'', and eventually generalize to ``open any container''. Action-level policies do not capture this abstraction hierarchy.
+\item \textbf{Adaptive growth}: A deployed robot encounters new objects, new failure modes, and new environmental conditions. Its behavioral repertoire must \textit{grow} — not through retraining from scratch, but through incremental specialization and generalization of existing capabilities.
+\item \textbf{World understanding}: Beyond predicting ``what will I see next'', a robot needs to predict ``what will I be able to do next'' — the affordance landscape after executing a skill.
+\end{enumerate}
+
+These capabilities point toward a fundamental shift: \textbf{skills, not actions, should be the basic unit of world dynamics.}
+
+We introduce \textbf{SWAN~2.0 (Skill World Agent Network)}, which redefines the agent architecture around a single core insight:
+
+\begin{quote}
+\centering
+\itshape
+Skills are the semantic atoms of world interaction. \\
+A robot's world model should predict skill effects, not pixels. \\
+A robot's behavior repertoire should evolve like an ecosystem, not a library.
+\end{quote}
+
+SWAN~2.0 unifies several research threads under one framework:
+
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Streaming reasoning} (from SWAN~1.0 \cite{swan2026corl}): Token-level real-time planning with API-driven LLM inference.
+\item \textbf{Skill evolution} (from LaTTe/Harness \cite{latte2027}): Skills that split, merge, and specialize through meta-learning across episodes.
+\item \textbf{Reflective backtracking} (from RBS): Entropy-guided failure recovery with dual-space measurement.
+\item \textbf{Memory-grounded retrieval} (from EdgeVLA): Divergent memory-graph traversal with bounded complexity.
+\end{itemize}
+
+The key difference from prior work is the \textit{unification}: rather than treating each mechanism as a separate module, SWAN~2.0 integrates them through a common skill-centric abstraction. The result is a framework where:
+
+\begin{compactenum}
+\item The \textbf{Skill Ecology} maintains not a list but a living graph of skills that evolves through mutation, merging, splitting, and retirement.
+\item The \textbf{Executable World Model} learns to predict \textit{skill preconditions, effects, and affordance changes} — forming a dynamics model over skills rather than states.
+\item The \textbf{Harness Runtime} manages the complete skill lifecycle: registration $\rightarrow$ selection $\rightarrow$ execution $\rightarrow$ verification $\rightarrow$ memory update $\rightarrow$ evolution.
+\end{compactenum}
+
+Our contributions are:
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{Conceptual}: A unified skill-centric framework that redefines world modeling from pixel prediction to skill-effect prediction, and skill management from static libraries to evolving ecologies.
+\item \textbf{Architectural}: A triple-graph representation (Skill Graph, Dependency Graph, Evolution Graph) and the Harness runtime that jointly enable skill composition, condition checking, and open-ended evolution.
+\item \textbf{Algorithmic}: A bounded-divergence skill retrieval mechanism with complexity $O(B_{\text{max}}^{D_{\text{max}}})$ decoupled from total skill count, and a skill mutation operator set (Split, Merge, Generalize, Specialize, Retire) with statistical triggers.
+\end{enumerate}
+
+% ===========================================================================
+\section{Related Work}
+% ===========================================================================
+
+\subsection{VLA Models and Skill Libraries}
+
+Vision-Language-Action (VLA) models \cite{brohan2023rt2, kim2024openvla, team2025octo, black2024pi05} have achieved impressive manipulation results by training end-to-end on large robot datasets. However, these models treat each action prediction independently and lack explicit mechanisms for compositional reuse or long-term skill growth.
+Code-as-Policies \cite{liang2023code} and Voyager \cite{wang2023voyager} introduced the idea of generating and storing reusable skills as code, but their skill libraries are flat and lack evolutionary dynamics — skills accumulate but never specialize, merge, or retire.
+
+\subsection{World Models for Robotics}
+
+World models \cite{hafner2023dreamerv3, hu2024worldpilot} predict future states to enable planning. However, most world models operate at the pixel or latent-state level, predicting ``what will the scene look like'' rather than ``what will I be able to do''. The key insight of SWAN~2.0 is that for manipulation, predicting \textit{skill affordances} — which objects become reachable, graspable, moveable — is more useful than predicting visual appearance. This aligns with Gibsonian affordance theory \cite{gibson1979ecological} and recent work on affordance-aware manipulation \cite{bahl2024affordance, xu2024rekep}.
+
+\subsection{Memory and Retrieval for Embodied Agents}
+
+Memory-augmented agents \cite{park2023generative, zhang2024memact, song2024embodiedrag} use retrieval to ground decisions in past experience. Embodied-RAG \cite{song2024embodiedrag} organizes memory as a semantic forest with hierarchical retrieval. SEAA-R1 \cite{li2025seaa} uses MCTS for skill tree search. However, these approaches treat memory as a passive store; SWAN~2.0's memory is \textit{active} — it not only retrieves but also \textit{evolves} based on execution outcomes.
+
+\subsection{Skill Evolution and Meta-Learning}
+
+The idea that skills can improve through experience is central to curriculum learning \cite{bengio2009curriculum} and meta-learning \cite{finn2017maml}. Recent work on LLM-based skill discovery \cite{wang2023voyager, chen2024latte} shows that language models can propose novel skill compositions. SWAN~2.0 extends this by introducing \textit{statistical triggers} for skill mutations — when a skill's success rate bifurcates (e.g., ``grasp bottle'' succeeds 90\% when dry but 30\% when wet), the ecology automatically splits it into specialized variants.
+
+% ===========================================================================
+\section{The SWAN 2.0 Framework}
+% ===========================================================================
+
+SWAN~2.0 is organized around three core abstractions that together form a complete embodied intelligence stack:
+
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{Skill Ecology}: The evolving population of skills — how they are born, grow, specialize, merge, and retire.
+\item \textbf{Executable World Model (EWM)}: A predictive model over skill effects — what each skill requires, what it changes, and what it enables.
+\item \textbf{Harness Runtime}: The orchestration layer that manages the skill lifecycle and interfaces with the physical world.
+\end{enumerate}
+
+Figure~\ref{fig:architecture} shows the overall architecture. We detail each component below.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../assets/swan.png}
+\caption{
+\textbf{SWAN 2.0 Architecture.}
+The three-layer design: (top) the Skill Ecology with its triple-graph representation; (middle) the Executable World Model predicting skill effects; (bottom) the Harness Runtime managing the skill lifecycle. The system forms a closed loop: execution outcomes feed back to update skill statistics, trigger evolution, and refine world model predictions.
+}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Skill Ecology: Beyond Skill Libraries}
+
+\subsubsection{Motivation}
+
+Traditional skill libraries (Voyager, Code-as-Policies) maintain a flat or hierarchically organized list of skills. Skills are added but never removed, merged, or specialized. This leads to three failure modes as the library grows:
+
+\begin{compactenum}
+\item \textbf{Retrieval degradation}: Cosine similarity over $N$ skill embeddings degrades as $N$ grows (the ``semantic crowding'' problem).
+\item \textbf{Redundant specialization}: Similar skills (e.g., ``grasp\_mug'', ``grasp\_cup'', ``grasp\_bottle'') proliferate without consolidation.
+\item \textbf{Stale retention}: Skills that worked in one environment but consistently fail in the current one remain in the library, polluting retrieval.
+\end{compactenum}
+
+\subsubsection{The Ecology Metaphor}
+
+We propose to treat skills not as a \textit{library} (static, curated) but as an \textit{ecology} (dynamic, evolving, competitive). In a biological ecosystem, species adapt, compete, specialize into niches, hybridize, and go extinct. Similarly, skills in SWAN~2.0 undergo:
+
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Mutation (Specialize)}: A skill bifurcates into context-specific variants when success rate exhibits conditional variance.
+\item \textbf{Merge (Generalize)}: Two skills with overlapping functionality and similar effects are consolidated into a parent abstraction.
+\item \textbf{Split (Speciate)}: A skill with multimodal failure patterns separates into distinct skills for distinct conditions.
+\item \textbf{Retire (Extinguish)}: A skill with persistently low success rate across all conditions is archived.
+\end{itemize}
+
+\subsubsection{Statistical Triggers for Evolution}
+
+Skill evolution is not triggered by an LLM prompt but by \textbf{statistical signals} computed from execution history:
+
+\begin{align}
+\text{Split}(s) &: \text{Var}[\text{Succ}(s \mid c)] > \tau_{\text{split}} \label{eq:split} \\
+\text{Merge}(s_1, s_2) &: \text{IoU}_{\text{effect}}(s_1, s_2) > \tau_{\text{merge}} \land \text{sim}_{\text{pre}}(s_1, s_2) > \tau_{\text{sim}} \label{eq:merge} \\
+\text{Retire}(s) &: \widehat{\text{SR}}(s) < \tau_{\text{retire}} \land \text{age}(s) > T_{\text{min}} \label{eq:retire}
+\end{align}
+
+where $\text{Succ}(s \mid c)$ is the conditional success rate of skill $s$ under context $c$, $\text{IoU}_{\text{effect}}$ measures overlap in effect sets, and $\widehat{\text{SR}}(s)$ is the exponentially-weighted moving average success rate. The thresholds $\tau_{\text{split}}, \tau_{\text{merge}}, \tau_{\text{retire}}$ are hyperparameters tuned on a held-out validation set.
+
+\subsubsection{Evolution Tree Example}
+
+Figure~\ref{fig:evolution} illustrates how a skill ecology grows over time:
+
+\begin{figure}[t]
+\centering
+% Placeholder for evolution tree diagram (coming soon)
+\fbox{
+\begin{minipage}{0.85\columnwidth}
+\centering
+\vspace{2em}
+\texttt{Grasp} \\
+$\downarrow$ \\
+\texttt{Grasp} $\rightarrow$ \texttt{SoftGrasp} $\rightarrow$ \texttt{BottleGrasp}$_{\text{dry}}$ \\
+\hspace{4em} $\searrow$ \texttt{BottleGrasp}$_{\text{wet}}$ \\
+\hspace{2em} $\rightarrow$ \texttt{PowerGrasp} $\rightarrow$ \texttt{CupGrasp} \\
+\hspace{8em} $\searrow$ \texttt{KnifeGrasp} \\
+\vspace{1em}
+\textbf{Coming Soon:} Full evolution visualization
+\vspace{1.5em}
+\end{minipage}
+}
+\caption{Skill Evolution Tree. A general \texttt{Grasp} skill progressively specializes into context-specific variants based on execution experience. Dotted lines indicate merged/generalized nodes.}
+\label{fig:evolution}
+\end{figure}
+
+\subsection{Executable World Model (EWM)}
+
+\subsubsection{From Pixel Prediction to Skill Dynamics}
+
+Conventional world models learn $p(s_{t+1} \mid s_t, a_t)$ where $s_t$ is a visual or latent state. SWAN~2.0's Executable World Model instead learns:
+
+\begin{equation}
+p(\text{effect} \mid \text{skill}, \text{context}) = p(\Delta\mathcal{A}, \Delta\mathcal{R}, \Delta\mathcal{P} \mid s, c)
+\label{eq:ewm}
+\end{equation}
+
+where:
+\begin{itemize}[leftmargin=*,nosep]
+\item $\Delta\mathcal{A}$: Changes in object affordances (which objects become reachable, graspable, movable)
+\item $\Delta\mathcal{R}$: Changes in spatial relationships (object A is now on top of object B)
+\item $\Delta\mathcal{P}$: Changes in physical properties (object is now wet, tilted, blocked)
+\end{itemize}
+
+This formulation has three advantages:
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{Compositional}: Skill effects compose via set operations on affordance and relation sets — no need to generate pixels.
+\item \textbf{Interpretable}: The predicted effect is a structured predicate, not a latent vector — human operators can inspect and verify.
+\item \textbf{Transferable}: Effect predictions for ``grasp bottle'' are semantically similar to ``grasp cup'', enabling zero-shot transfer.
+\end{enumerate}
+
+\subsubsection{Prediction Format}
+
+The EWM outputs structured predictions in the following schema:
+
+\begin{small}
+\begin{verbatim}
+Predict(skill="OpenCabinet", context={
+  objects: ["cabinet", "cup"],
+  gripper: "empty"
+}) → {
+  preconditions_met: true,
+  predicted_effects: {
+    affordances: {
+      "cup": {"reachable": true,
+               "graspable": true},
+      "cabinet": {"state": "open"}
+    },
+    relations: [
+      {"type": "contains",
+       "container": "cabinet",
+       "object": "cup"}
+    ],
+    risks: {"collision": "low",
+            "instability": "low"}
+  },
+  confidence: 0.87,
+  expected_duration_ms: 1200
+}
+\end{verbatim}
+\end{small}
+
+\subsubsection{Learning the EWM}
+
+The EWM is learned from execution traces. Each executed skill produces a triple $(s_{\text{before}}, \text{skill}, s_{\text{after}})$. From $s_{\text{before}}$ and $s_{\text{after}}$, we extract the delta in affordances, relations, and properties. The EWM is implemented as a fine-tuned LLM (DeepSeek-V3.2 via API) with few-shot examples from the execution history, adapting to the specific robot and environment over time.
+
+\subsection{Harness: The Skill Runtime}
+
+\subsubsection{Motivation}
+
+Prior frameworks (LangChain for robotics, ROS action servers) treat skill execution as a simple call-and-response. But long-horizon manipulation requires continuous management: verifying preconditions, monitoring execution, checking postconditions, logging outcomes, updating statistics, and triggering evolution. The Harness is the \textbf{operating system for skills}.
+
+\subsubsection{Skill Lifecycle}
+
+The Harness manages each skill through six stages:
+
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{Register}: A skill (either primitive, composite, or LLM-generated) is registered with its pre/post-conditions, parameter schema, and initial success prior.
+\item \textbf{Select}: Given a task and the current world state, the EWM scores candidate skills by predicted effect match and estimated success probability.
+\item \textbf{Verify (Pre)}: Before execution, the Harness checks all preconditions against the current world state. If any fail, it triggers recovery or replanning.
+\item \textbf{Execute}: The skill is executed on the robot (or in simulation). Execution is monitored for anomalies (unexpected forces, timeouts).
+\item \textbf{Verify (Post)}: After execution, the Harness checks postconditions. Mismatch between predicted and actual effects feeds back to refine the EWM.
+\item \textbf{Update}: Execution statistics are updated. If statistical triggers fire, the skill enters the evolution pipeline (Split/Merge/Retire).
+\end{enumerate}
+
+\subsubsection{Integration with Memory}
+
+The Harness maintains a \textbf{Skill Memory} that goes beyond simple success/failure counts:
+
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Skill Statistics}: Success rate per context, execution duration distribution, common failure modes.
+\item \textbf{Skill Lineage}: Each skill records its parent(s), children, and merge history — forming an evolution DAG.
+\item \textbf{Skill Ledger}: An append-only log of every skill execution with its outcome, used for debugging and EWM training.
+\end{itemize}
+
+This memory substructure enables the evolution triggers (Eq.~\ref{eq:split}--\ref{eq:retire}) and provides the training data for the EWM.
+
+\subsection{Triple-Graph Architecture}
+
+The structural backbone of SWAN~2.0 is a \textbf{triple-graph representation} that jointly encodes execution order, logical dependencies, and evolutionary relationships:
+
+\subsubsection{Graph 1: Skill Graph (Execution Flow)}
+
+\begin{equation}
+\mathcal{G}_S = (V_S, E_S), \quad E_S \subseteq V_S \times V_S
+\end{equation}
+
+Nodes are skills. A directed edge $s_i \rightarrow s_j$ means ``after executing $s_i$, the next step is typically $s_j$''. This graph encodes \textit{sequential execution patterns} learned from successful trajectories. Edge weights represent transition probabilities $P(s_j \mid s_i, \text{task})$.
+
+\subsubsection{Graph 2: Dependency Graph (Logical Conditions)}
+
+\begin{equation}
+\mathcal{G}_D = (V_D, E_D), \quad E_D \subseteq V_D \times V_D \times \{\texttt{requires}, \texttt{enables}, \texttt{blocks}\}
+\end{equation}
+
+Nodes are both skills and predicates (conditions). Edges are typed:
+\begin{itemize}[leftmargin=*,nosep]
+\item $\texttt{requires}(s, p)$: Skill $s$ requires predicate $p$ to be true (e.g., $\texttt{requires}(\text{Pick}, \text{Reachable})$).
+\item $\texttt{enables}(s, p)$: Executing $s$ makes $p$ true (e.g., $\texttt{enables}(\text{OpenCabinet}, \text{Visible}(\text{cup}))$).
+\item $\texttt{blocks}(s_1, s_2)$: Executing $s_1$ prevents $s_2$ from succeeding (e.g., moving an object blocks grasping it).
+\end{itemize}
+
+This graph is used for precondition checking, effect prediction, and recovery planning. When a step fails, the Harness traverses $\mathcal{G}_D$ backward to find alternative paths that satisfy the required predicates.
+
+\subsubsection{Graph 3: Evolution Graph (Skill Phylogeny)}
+
+\begin{equation}
+\mathcal{G}_E = (V_E, E_E), \quad E_E \subseteq V_E \times V_E \times \{\texttt{specializes}, \texttt{generalizes}, \texttt{merges\_from}\}
+\end{equation}
+
+This graph encodes the evolutionary history of every skill:
+\begin{itemize}[leftmargin=*,nosep]
+\item $\texttt{specializes}(s_{\text{parent}}, s_{\text{child}})$: $s_{\text{child}}$ is a context-specific refinement of $s_{\text{parent}}$.
+\item $\texttt{generalizes}(s_{\text{child}}, s_{\text{parent}})$: $s_{\text{parent}}$ is an abstraction formed from multiple children.
+\item $\texttt{merges\_from}(s_{\text{new}}, \{s_1, s_2\})$: $s_{\text{new}}$ consolidates the functionality of $s_1$ and $s_2$.
+\end{itemize}
+
+The Evolution Graph serves two purposes: (1) \textbf{retrieval pruning} — when a specialized skill exists and matches the context, its parent is excluded from candidates; (2) \textbf{explainability} — the lineage of any skill can be traced back to its primitive origins.
+
+\begin{figure}[t]
+\centering
+% Placeholder for triple-graph diagram (coming soon)
+\fbox{
+\begin{minipage}{0.9\columnwidth}
+\centering
+\vspace{1.5em}
+\textbf{Triple-Graph Architecture}\\[0.5em]
+\begin{tabular}{c|c|c}
+Skill Graph & Dependency Graph & Evolution Graph \\
+\hline
+$s_1\!\rightarrow\!s_2\!\rightarrow\!s_3$ & $\text{Pick} \xrightarrow{\text{requires}} \text{Reachable}$ & $\text{Grasp} \xrightarrow{\text{spec.}} \text{BottleGrasp}$ \\
+\textit{execution order} & \textit{logical conditions} & \textit{skill phylogeny} \\
+\end{tabular}
+\vspace{1em}
+
+\textbf{Coming Soon:} Full triple-graph visualization
+\vspace{1.5em}
+\end{minipage}
+}
+\caption{The Triple-Graph Architecture. Three complementary graphs jointly encode execution flow, dependency logic, and evolutionary history — enabling composition, verification, and open-ended skill growth within a single unified representation.}
+\label{fig:triplegraph}
+\end{figure}
+
+\subsection{Bounded-Divergence Skill Retrieval}
+
+As the skill ecology grows, retrieving the right skill for a given task and context becomes the computational bottleneck. We extend the divergent memory-graph traversal from EdgeVLA \cite{edgevla2026} with a bounding function $\Phi$:
+
+\begin{equation}
+\Phi(s \rightarrow s') = \begin{cases}
+\text{PRUNE} & \text{if } \text{depth}(s') > D_{\text{max}} \\
+\text{PRUNE} & \text{if } \text{score}(s \rightarrow s') < \theta_{\text{score}} \\
+\text{PRUNE} & \text{if } |\text{children}(s)| > B_{\text{max}} \text{ (keep top-}B_{\text{max}}\text{)} \\
+\text{PRUNE} & \text{if } s' \in \text{path} \\
+\text{KEEP} & \text{otherwise}
+\end{cases}
+\label{eq:phi}
+\end{equation}
+
+The edge score combines semantic relevance, empirical success rate, and depth penalty:
+
+\begin{equation}
+\text{score}(s \rightarrow s') = \alpha \cdot \text{sim}(t, s') + \beta \cdot \widehat{\text{SR}}(s') - \gamma \cdot \text{depth}(s') - \delta \cdot D_{\text{KL}}(P(\cdot|s \rightarrow s') \parallel P(\cdot|s_{\text{seed}} \rightarrow s'))
+\label{eq:score}
+\end{equation}
+
+The KL divergence term penalizes paths that diverge semantically from the task, ensuring the traversal remains task-focused. With $\Phi$, the retrieval complexity is bounded by $O(B_{\text{max}}^{D_{\text{max}}})$, independent of the total number of skills $N$.
+
+This is the key structural advantage of the Ecology over a Library: as $N$ grows from 10 to 1000+, the retrieval cost remains constant because only $B_{\text{max}}^{D_{\text{max}}}$ nodes are ever explored per query.
+
+% ===========================================================================
+\section{Experimental Design}
+% ===========================================================================
+
+\subsection{Platform and Implementation}
+
+SWAN~2.0 is implemented on the LeRobot SO-ARM101 6-DOF robotic arm \cite{lerobot2024} with a wrist-mounted RGB camera. All LLM inference uses the SiliconFlow API with DeepSeek-V3.2 as the primary reasoning model, Qwen3.5-122B for fast auxiliary decisions, and BAAI/bge-m3 for skill and memory embeddings. The system runs on a CPU-only edge host, with cloud API calls for neural computation.
+
+The codebase is available at \texttt{github.com/anon/swan} and builds on the SWAN~1.0 architecture, extending it with the Skill Ecology, EWM, and Harness components described in Section~\ref{sec:framework}.
+
+\subsection{Research Questions}
+
+Our experimental evaluation is designed to answer five questions:
+
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{RQ1 (Skill Scale)}: Does SWAN~2.0 maintain performance as the skill ecology grows from 10 to 1000+ skills, while flat-library baselines degrade?
+\item \textbf{RQ2 (Evolution)}: Does the ecology produce \textit{useful} specializations (not merely more skills) that improve task success rates?
+\item \textbf{RQ3 (World Model)}: Does predicting skill effects (EWM) improve planning accuracy compared to action-level or pixel-level world models?
+\item \textbf{RQ4 (Harness)}: Does the Harness runtime's verification and evolution loop reduce failure cascades in long-horizon tasks?
+\item \textbf{RQ5 (Real Robot)}: Does SWAN~2.0 transfer from simulation to the physical SO-ARM101 with acceptable sim-to-real gap?
+\end{enumerate}
+
+\subsection{Benchmarks}
+
+\subsubsection{Manipulation Tasks}
+
+We evaluate on an extended version of the SWAN benchmark \cite{swan2026corl} with 8 tasks of increasing horizon length:
+
+\begin{table}[h]
+\centering
+\caption{Evaluation Tasks}
+\label{tab:tasks}
+\begin{tabular}{l c c}
+\toprule
+\textbf{Task} & \textbf{Steps} & \textbf{Key Challenge} \\
+\midrule
+Pick \& Place & 4 & Basic manipulation \\
+Block Stacking & 6 & Precision placement \\
+Color Sorting & 8 & Sequential classification \\
+Table Clearing & 12 & Multi-object coordination \\
+Drawer Retrieval & 15 & Articulated object \\
+Tool Use & 18 & Novel object interaction \\
+Kitchen Cleanup & 25 & Long-horizon composition \\
+Novel Object Set & 20 & Zero-shot generalization \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Skill Scale Protocol}
+
+The skill ecology is initialized with 10 primitive skills (move\_to, grasp, release, push, pull, rotate, press, sweep, tap, pick\_place). Through autonomous LLM-driven skill composition and the evolution operators, the ecology grows. We evaluate at snapshots: $N \in \{10, 50, 100, 200, 500, 1000\}$. At each snapshot, we measure:
+
+\begin{itemize}[leftmargin=*,nosep]
+\item Retrieval precision (P@5, MRR)
+\item Task success rate
+\item Average planning latency
+\item Skill reuse ratio (fraction of task steps using non-primitive skills)
+\end{itemize}
+
+\subsection{Baselines}
+
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{SWAN~1.0} \cite{swan2026corl}: Flat skill library with cosine retrieval + ReAct planning.
+\item \textbf{Voyager-style} \cite{wang2023voyager}: Skill accumulation with LLM verification, no evolution operators.
+\item \textbf{Code-as-Policies} \cite{liang2023code}: LLM generates code for each task; no persistent skill memory.
+\item \textbf{Embodied-RAG} \cite{song2024embodiedrag}: Semantic forest retrieval over skill embeddings.
+\item \textbf{SEEA-R1} \cite{li2025seaa}: MCTS skill tree search with learned pruning.
+\item \textbf{Flat Cosine}: Simple cosine similarity retrieval over skill embeddings — the default in most VLA pipelines.
+\end{enumerate}
+
+\subsection{Ablations}
+
+\begin{table}[h]
+\centering
+\caption{Planned Ablation Study}
+\label{tab:ablations}
+\begin{tabular}{l c c c c}
+\toprule
+\textbf{Variant} & \textbf{Ecology} & \textbf{EWM} & \textbf{Harness} & \textbf{Bounded $\Phi$} \\
+\midrule
+SWAN~2.0 (Full) & \checkmark & \checkmark & \checkmark & \checkmark \\
+$-$ Ecology & -- & \checkmark & \checkmark & \checkmark \\
+$-$ EWM & \checkmark & -- & \checkmark & \checkmark \\
+$-$ Harness & \checkmark & \checkmark & -- & \checkmark \\
+$-$ $\Phi$ (unbounded) & \checkmark & \checkmark & \checkmark & -- \\
+Flat library only & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Expected Results}
+
+\begin{figure*}[t]
+\centering
+\fbox{
+\begin{minipage}{0.85\textwidth}
+\centering
+\vspace{3em}
+\textbf{Coming Soon: Skill Scale Curve}\\[1em]
+Expected pattern: \\
+\begin{tabular}{c|c|c}
+$N$ skills & Flat Retrieval & SWAN~2.0 \\
+\hline
+10 & 85\% & 85\% \\
+100 & 72\% & 84\% \\
+500 & 58\% & 83\% \\
+1000 & 41\% & 82\% \\
+\end{tabular}
+\\[2em]
+\textit{Full experimental results pending API credit restoration.}\\
+\textit{All figures will be regenerated from real experiment JSON outputs.}
+\vspace{2.5em}
+\end{minipage}
+}
+\caption{
+\textbf{Expected Skill Scale Curve.}
+As the skill count grows, flat retrieval (cosine similarity + linear scan) degrades due to semantic crowding. SWAN~2.0's bounded-divergence retrieval with $\Phi$ maintains constant complexity $O(B_{\text{max}}^{D_{\text{max}}})$, preserving task success rate regardless of ecology size.
+\textbf{Note:} These are projected patterns; real empirical data is pending.
+}
+\label{fig:scale}
+\end{figure*}
+
+Figure~\ref{fig:scale} shows the expected pattern for our primary result (RQ1). We hypothesize that:
+\begin{enumerate}[leftmargin=*,nosep]
+\item Flat-library baselines will show monotonic degradation as $N$ exceeds $\sim$100, due to semantic crowding in the embedding space.
+\item SWAN~2.0's bounded-divergence retrieval will maintain near-constant performance regardless of $N$.
+\item The evolution operators will produce a skill ecology where $\sim$60\% of task steps use evolved (non-primitive) skills at $N=1000$, vs.\ $\sim$20\% for Voyager-style accumulation without evolution.
+\end{enumerate}
+
+For RQ2 (evolution quality), we expect that skill specialization (Split operator) will yield the largest gains on tasks with high contextual variance (e.g., grasping under varying lighting, object surface properties), while Merge will reduce redundancy without hurting coverage.
+
+For RQ3 (world model), we hypothesize that skill-effect prediction will achieve higher planning accuracy than pixel-level prediction because effects are compositional predicates with clear semantics, while pixel prediction must model irrelevant visual details.
+
+% ===========================================================================
+\section{Discussion}
+% ===========================================================================
+
+\subsection{Why Skill Ecology Matters}
+
+The Skill Ecology concept addresses a structural problem in robot learning: the field has excellent primitives but poor mechanisms for composing, specializing, and maintaining them over time. Just as software engineering evolved from monolithic programs to modular libraries with dependency management, versioning, and deprecation, robot skill management needs similar infrastructure. The Ecology provides this — not as an afterthought, but as the central organizing principle.
+
+\subsection{Limitations}
+
+We acknowledge several limitations of the current framework:
+
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{API dependency}: SWAN~2.0 requires cloud API access for LLM inference, introducing latency ($\sim$1--3s per call) and cost ($\sim\$0.01$--\$0.05$ per task). For latency-critical applications (e.g., dynamic obstacle avoidance), this is prohibitive. We are exploring local distillation of the reasoning model for time-sensitive operations.
+\item \textbf{Cold start}: The skill ecology begins with only 10 primitive skills. Early tasks suffer from low success rates until sufficient evolution cycles have occurred (the ``ecological succession'' period). Bootstrapping from existing skill corpora or human demonstrations could mitigate this.
+\item \textbf{Evolution quality}: Statistical triggers (Eq.~\ref{eq:split}--\ref{eq:retire}) may produce spurious splits when variance is high due to small sample sizes rather than genuine context dependence. Bayesian approaches with informative priors could improve trigger reliability.
+\item \textbf{Sim-to-real gap}: The EWM is trained on execution traces which, in early experiments, are predominantly from simulation. Physical dynamics (friction, compliance, contact) are not fully captured by the predicate-based effect representation.
+\item \textbf{API is not the contribution}: We stress that the API/cloud backend is an \textit{implementation detail}, not a research contribution. The core novelty is the skill-centric world model and evolving ecology — these are backend-agnostic and could be realized with local models when hardware permits.
+\end{enumerate}
+
+\subsection{Future Work}
+
+\textbf{Cross-embodiment transfer}: The skill ecology, being defined at the semantic level (skills, predicates, effects), should transfer across robot morphologies. A ``grasp'' skill defined by its precondition (object is reachable) and effect (object is held) is independent of whether the end-effector is a parallel-jaw gripper or a suction cup. We plan to validate this on a second platform (Franka Emika Panda).
+
+\textbf{Multi-agent skill ecologies}: When multiple robots share a skill ecology, skills evolved by one robot (e.g., ``grasp wet bottle'') could benefit another robot facing similar conditions. Federated evolution with privacy-preserving skill sharing is an exciting direction.
+
+\textbf{Language as the evolution interface}: The current evolution triggers are purely statistical. Incorporating natural language feedback (``the grasp failed because the bottle was slippery'') could guide more semantically meaningful specializations.
+
+\textbf{Human-in-the-loop evolution}: For safety-critical domains, human approval of proposed skill mutations could prevent dangerous specializations (e.g., a ``grasp knife'' variant that ignores safety constraints).
+
+% ===========================================================================
+\section{Conclusion}
+% ===========================================================================
+
+We presented SWAN~2.0, a unified framework that redefines robot manipulation around skill-centric world dynamics rather than action-level policy learning. The three core innovations — Skill Ecology (evolving rather than static skills), Executable World Model (predicting skill effects rather than pixels), and Harness Runtime (managing the full skill lifecycle) — together form a coherent alternative to the dominant end-to-end VLA paradigm.
+
+The key architectural insight is the \textbf{triple-graph representation}: a Skill Graph for execution flow, a Dependency Graph for logical pre/post-conditions, and an Evolution Graph for phylogenetic history. These three graphs, maintained by the Harness and queried by the bounded-divergence retrieval algorithm, enable skill-based reasoning that scales independently of the total number of skills.
+
+While full empirical validation is ongoing, the conceptual framework addresses structural limitations in current robot learning systems: compositional reuse through skill abstraction, adaptive growth through ecological evolution, and grounded world understanding through affordance prediction.
+
+\vspace{0.5em}
+\begin{center}
+\fbox{
+\begin{minipage}{0.9\columnwidth}
+\centering
+\textbf{SWAN 2.0 in One Sentence}
+\vspace{0.3em}
+
+\itshape
+SWAN is a skill-centric executable world model that treats skills — not actions — as the fundamental units of world dynamics, and maintains an evolving skill ecology for long-horizon embodied intelligence.
+\end{minipage}
+}
+\end{center}
+
+% ===========================================================================
+% BIBLIOGRAPHY
+% ===========================================================================
+
+\begin{thebibliography}{99}
+
+\bibitem{brohan2023rt2}
+A.~Brohan \textit{et al.}, ``RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control,'' in \textit{CoRL}, 2023.
+
+\bibitem{team2025octo}
+O.~M. Team \textit{et al.}, ``Octo: An Open-Source Generalist Robot Policy,'' in \textit{RSS}, 2024.
+
+\bibitem{swan2026corl}
+Anonymous, ``SWAN: A Streaming World-Agent Nexus for API-Driven Embodied Manipulation,'' in \textit{CoRL}, 2026.
+
+\bibitem{latte2027}
+Anonymous, ``LaTTe: Lateral Thinking LLM — Interactive Reasoning via Hypothesis-Question Backtracking,'' \textit{arXiv}, 2026.
+
+\bibitem{kim2024openvla}
+M.-J.~Kim \textit{et al.}, ``OpenVLA: An Open-Source Vision-Language-Action Model,'' in \textit{CoRL}, 2024.
+
+\bibitem{black2024pi05}
+K.~Black \textit{et al.}, ``$\pi_0.5$: A Vision-Language-Action Flow Model for General Robot Control,'' \textit{arXiv}, 2024.
+
+\bibitem{liang2023code}
+J.~Liang \textit{et al.}, ``Code as Policies: Language Model Programs for Embodied Control,'' in \textit{ICRA}, 2023.
+
+\bibitem{wang2023voyager}
+G.~Wang \textit{et al.}, ``Voyager: An Open-Ended Embodied Agent with Large Language Models,'' in \textit{NeurIPS}, 2023.
+
+\bibitem{hafner2023dreamerv3}
+D.~Hafner \textit{et al.}, ``Mastering Diverse Domains through World Models,'' \textit{arXiv}, 2023.
+
+\bibitem{hu2024worldpilot}
+E.~Hu \textit{et al.}, ``World Pilot: Steering World Models with Action Priors for Generalizable Robot Manipulation,'' in \textit{CoRL}, 2024.
+
+\bibitem{gibson1979ecological}
+J.~J.~Gibson, \textit{The Ecological Approach to Visual Perception}. Houghton Mifflin, 1979.
+
+\bibitem{bahl2024affordance}
+S.~Bahl \textit{et al.}, ``Affordance Learning from Play for Sample-Efficient Policy Learning,'' in \textit{ICRA}, 2024.
+
+\bibitem{xu2024rekep}
+Y.~Xu \textit{et al.}, ``ReKep: Spatio-Temporal Reasoning of Relational Keypoint Constraints for Robotic Manipulation,'' in \textit{CoRL}, 2024.
+
+\bibitem{park2023generative}
+J.~S.~Park \textit{et al.}, ``Generative Agents: Interactive Simulacra of Human Behavior,'' in \textit{UIST}, 2023.
+
+\bibitem{zhang2024memact}
+Z.~Zhang \textit{et al.}, ``MemAct: Memory as Action,'' in \textit{NeurIPS}, 2025.
+
+\bibitem{song2024embodiedrag}
+C.~Song \textit{et al.}, ``Embodied-RAG: Semantic Forest Retrieval for Robot Manipulation,'' in \textit{NeurIPS}, 2024.
+
+\bibitem{li2025seaa}
+Y.~Li \textit{et al.}, ``SEEA-R1: Self-Evolving Embodied Agent via Reinforcement Learning and MCTS,'' in \textit{NeurIPS}, 2025.
+
+\bibitem{bengio2009curriculum}
+Y.~Bengio \textit{et al.}, ``Curriculum Learning,'' in \textit{ICML}, 2009.
+
+\bibitem{finn2017maml}
+C.~Finn \textit{et al.}, ``Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks,'' in \textit{ICML}, 2017.
+
+\bibitem{chen2024latte}
+Anonymous, ``LaTTe: Lateral Thinking via LLM Meta-Skill Evolution,'' \textit{arXiv}, 2026.
+
+\bibitem{edgevla2026}
+Anonymous, ``EdgeVLA: Divergent Memory-Graph Skill Indexing for Edge-Only Manipulation,'' \textit{arXiv}, 2026.
+
+\bibitem{lerobot2024}
+R.~Cadène \textit{et al.}, ``LeRobot: State-of-the-Art Learning for Robotics,'' HuggingFace, 2024.
+
+\bibitem{yao2023react}
+S.~Yao \textit{et al.}, ``ReAct: Synergizing Reasoning and Acting in Language Models,'' in \textit{ICLR}, 2023.
+
+\bibitem{shinn2024reflexion}
+N.~Shinn \textit{et al.}, ``Reflexion: Language Agents with Verbal Reinforcement Learning,'' in \textit{NeurIPS}, 2023.
+
+\bibitem{ahn2022saycan}
+M.~Ahn \textit{et al.}, ``Do As I Can, Not As I Say: Grounding Language in Robotic Affordances,'' in \textit{CoRL}, 2022.
+
+\end{thebibliography}
+
+\vspace{1em}
+\begin{center}
+\rule{0.3\columnwidth}{0.4pt}\\[0.5em]
+\textit{Full experimental validation in progress.}\\[0.3em]
+\textit{Code, data, and supplementary material will be available at}\\[0.3em]
+\texttt{https://github.com/anon/swan}\\[0.3em]
+\textit{Contact: \{anon\}@anonymous.edu}
+\end{center}
+
+% ===========================================================================
+\section*{Appendix: Implementation Details (Supplementary Material)}
+% ===========================================================================
+
+\subsection*{A. Primitive Skill Specifications}
+
+The skill ecology is initialized with 10 primitive skills. Each primitive is defined by a formal specification:
+
+\begin{small}
+\begin{verbatim}
+Skill: move_to(x, y, z, orientation?, velocity?)
+  Pre:  (x,y,z) within workspace bounds
+  Post: end-effector at target ± 2mm
+  Risk: collision if path obstructed
+
+Skill: grasp(force?)
+  Pre:  object within grasp range, gripper open
+  Post: object held, gripper closed
+  Risk: object slip if force too low
+
+Skill: release()
+  Pre:  gripper holding object (optional)
+  Post: gripper open, object released
+  Risk: none (always safe)
+
+Skill: pick_place(from_pos, to_pos, force?)
+  Composition: move_to → grasp → move_to → release
+  Pre:  from_pos and to_pos within workspace
+  Post: object at to_pos, gripper empty
+  Risk: intermediate collision
+\end{verbatim}
+\end{small}
+
+\subsection*{B. Evolution Trigger Pseudocode}
+
+\begin{small}
+\begin{verbatim}
+def check_evolution(skill_id, context, success):
+    skill = ecology[skill_id]
+    skill.update_stats(context, success)
+
+    # Check split trigger
+    contexts = skill.context_history[-100:]
+    if len(contexts) >= 20:
+        groups = cluster_by_success(contexts)
+        if len(groups) > 1:
+            high_group = max(groups, key=lambda g: g.sr)
+            low_group = min(groups, key=lambda g: g.sr)
+            if high_group.sr - low_group.sr > τ_split:
+                ecology.split(skill, low_group.context)
+
+    # Check merge trigger
+    similar = ecology.find_similar(skill, threshold=τ_sim)
+    for other in similar:
+        if effect_iou(skill, other) > τ_merge:
+            ecology.merge(skill, other)
+
+    # Check retire trigger
+    if skill.ewma_sr < τ_retire and skill.age > T_min:
+        ecology.retire(skill)
+\end{verbatim}
+\end{small}
+
+\subsection*{C. Hyperparameter Settings}
+
+\begin{table}[h]
+\centering
+\caption{Default Hyperparameters}
+\begin{tabular}{l c l}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Description} \\
+\midrule
+$D_{\text{max}}$ & 3 & Max retrieval depth \\
+$B_{\text{max}}$ & 5 & Max branching factor \\
+$\theta_{\text{score}}$ & 0.3 & Score pruning threshold \\
+$\tau_{\text{split}}$ & 0.3 & Min SR gap for split \\
+$\tau_{\text{merge}}$ & 0.7 & Min effect IoU for merge \\
+$\tau_{\text{retire}}$ & 0.2 & Max SR for retirement \\
+$T_{\text{min}}$ & 50 & Min executions before retire eligible \\
+$\alpha$ & 0.4 & Semantic similarity weight \\
+$\beta$ & 0.4 & Success rate weight \\
+$\gamma$ & 0.1 & Depth penalty weight \\
+$\delta$ & 0.1 & Divergence penalty weight \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
